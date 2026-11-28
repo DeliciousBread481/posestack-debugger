@@ -2,6 +2,7 @@ package deliciousbread481.posestackdebugger.mixin;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import deliciousbread481.posestackdebugger.PoseStackDebugger;
+import deliciousbread481.posestackdebugger.RemainingOwnersAccess;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -10,9 +11,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.util.ArrayDeque;
+import java.util.List;
 
 @Mixin(PoseStack.class)
-public abstract class PoseStackMixin implements deliciousbread481.posestackdebugger.OwnerTracked {
+public abstract class PoseStackMixin implements RemainingOwnersAccess {
 
     @Unique
     private int posestackdebugger$depth = 0;
@@ -98,34 +100,43 @@ public abstract class PoseStackMixin implements deliciousbread481.posestackdebug
         return sb.toString();
     }
 
+    @Override
+    public List<String> posestackdebugger$remainingOwners() {
+        return posestackdebugger$leakedOwners(posestackdebugger$owners.size());
+    }
+
+    @Override
+    public List<String> posestackdebugger$leakedOwners(int count) {
+        List<String> out = new java.util.ArrayList<>();
+        int i = 0;
+        for (StackTraceElement[] trace : posestackdebugger$owners) {
+            if (i++ >= count) break;
+            StringBuilder sb = new StringBuilder("元凶: ").append(posestackdebugger$firstModCaller(trace));
+            for (StackTraceElement e : trace) {
+                if (posestackdebugger$isSelfFrame(e)) continue;
+                boolean suspect = !posestackdebugger$isEngineClass(e.getClassName())
+                        || posestackdebugger$looksLikeMixinHandler(e.getMethodName());
+                sb.append("\n        ").append(suspect ? ">>> " : "    ").append(e);
+            }
+            out.add(sb.toString());
+        }
+        return out;
+    }
+
     @Inject(method = "pushPose", at = @At("HEAD"))
     private void posestackdebugger$onPushPose(CallbackInfo ci) {
         if (!posestackdebugger$shouldTrack()) return;
-        if (PoseStackDebugger.isCaptureArmed()) {
-            PoseStackDebugger.capture(Thread.currentThread().getStackTrace());
-        }
         posestackdebugger$depth++;
         posestackdebugger$owners.push(Thread.currentThread().getStackTrace());
-        if (posestackdebugger$isGuiInstance()) {
-            PoseStackDebugger.currentGuiDepth = posestackdebugger$depth;
-        }
     }
 
     @Inject(method = "popPose", at = @At("HEAD"))
     private void posestackdebugger$onPopPose(CallbackInfo ci) {
         if (!posestackdebugger$shouldTrack()) return;
-        if (PoseStackDebugger.isCaptureArmed()) {
-            PoseStackDebugger.capture(Thread.currentThread().getStackTrace());
-        }
         posestackdebugger$depth--;
-        if (posestackdebugger$isGuiInstance()) {
-            PoseStackDebugger.currentGuiDepth = posestackdebugger$depth;
-        }
 
-        StackTraceElement[] matchedTrace = posestackdebugger$owners.isEmpty()
-                ? null : posestackdebugger$owners.pop();
-        String matchedOwner = matchedTrace == null
-                ? "<none>" : posestackdebugger$firstModCaller(matchedTrace);
+        String matchedOwner = posestackdebugger$owners.isEmpty()
+                ? "<none>" : posestackdebugger$firstModCaller(posestackdebugger$owners.pop());
         String popper = posestackdebugger$firstModCaller();
 
         if (posestackdebugger$depth < 0) {
@@ -141,11 +152,9 @@ public abstract class PoseStackMixin implements deliciousbread481.posestackdebug
 
             PoseStackDebugger.log("UNDERFLOW", sb.toString());
 
-            posestackdebugger$depth = 0;
+            int real = PoseStackDebugger.depthOf((PoseStack) (Object) this);
+            posestackdebugger$depth = Math.max(real, 0);
             posestackdebugger$owners.clear();
-            if (posestackdebugger$isGuiInstance()) {
-                PoseStackDebugger.currentGuiDepth = 0;
-            }
         }
     }
 
@@ -180,23 +189,5 @@ public abstract class PoseStackMixin implements deliciousbread481.posestackdebug
 
             PoseStackDebugger.log("OVERFLOW WARNING", sb.toString());
         }
-    }
-
-    @Override
-    public java.util.List<String> posestackdebugger$leakedOwners(int count) {
-        java.util.List<String> out = new java.util.ArrayList<>();
-        int i = 0;
-        for (StackTraceElement[] trace : posestackdebugger$owners) {
-            if (i++ >= count) break;
-            StringBuilder sb = new StringBuilder("元凶: ").append(posestackdebugger$firstModCaller(trace));
-            for (StackTraceElement e : trace) {
-                if (posestackdebugger$isSelfFrame(e)) continue;
-                boolean suspect = !posestackdebugger$isEngineClass(e.getClassName())
-                        || posestackdebugger$looksLikeMixinHandler(e.getMethodName());
-                sb.append("\n        ").append(suspect ? ">>> " : "    ").append(e);
-            }
-            out.add(sb.toString());
-        }
-        return out;
     }
 }

@@ -7,9 +7,10 @@
     "PoseStackMixin",
     "RenderLayerMixin",
     "ScreenMixin",
-    "ItemRendererProbeMixin",
-    "BewlrProbeMixin",
-    "ItemInHandLayerProbeMixin"
+    "LivingEntityRenderMixin",
+    "LevelRendererMixin",
+    "EntityRenderDispatcherMixin",
+    "BlockEntityRenderDispatcherMixin"
   ],
   "injectors": {
     "defaultRequire": 1

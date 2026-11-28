@@ -17,6 +17,6 @@ public abstract class ScreenMixin {
 
     @Inject(method = "render", at = @At("TAIL"))
     private void posestackdebugger$onRenderTail(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick, CallbackInfo ci) {
-        PoseStackDebugger.onScreenRenderPost(this);
+        PoseStackDebugger.onScreenRenderPost(this, guiGraphics.pose());
     }
 }

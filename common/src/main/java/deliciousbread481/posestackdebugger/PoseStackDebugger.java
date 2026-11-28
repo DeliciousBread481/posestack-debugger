@@ -27,11 +27,11 @@ public final class PoseStackDebugger {
     private static String lastSignature = null;
     private static int duplicateCount = 0;
 
-    public static volatile int currentGuiDepth = 0;
     public static volatile Object guiPoseStackInstance = null;
     public static volatile String currentEntity = "<none>";
 
-    private static int snapshotDepth = 0;
+    private static final java.util.Map<PoseStack, Integer> guiDepthSnapshots =
+            new java.util.IdentityHashMap<>();
     private static int livingDepthSnapshot = 0;
 
     private static Field POSE_DEQUE_FIELD;
@@ -68,16 +68,23 @@ public final class PoseStackDebugger {
 
     public static void onScreenRenderPre(PoseStack guiPose) {
         guiPoseStackInstance = guiPose;
-        snapshotDepth = currentGuiDepth;
+        synchronized (LOCK) {
+            guiDepthSnapshots.put(guiPose, depthOf(guiPose));
+        }
     }
 
-    public static void onScreenRenderPost(Object screen) {
-        int now = currentGuiDepth;
-        if (now != snapshotDepth) {
+    public static void onScreenRenderPost(Object screen, PoseStack guiPose) {
+        int before;
+        synchronized (LOCK) {
+            Integer b = guiDepthSnapshots.remove(guiPose);
+            before = b == null ? -1 : b;
+        }
+        int now = depthOf(guiPose);
+        if (before >= 0 && now != before) {
             log("SCREEN IMBALANCE",
                     "Screen " + screen.getClass().getName()
                             + " 的 render 导致深度变化: "
-                            + snapshotDepth + " -> " + now + "\n"
+                            + before + " -> " + now + "\n"
                             + "（元凶是该 Screen 本体或包裹它的 mixin）\n");
         }
     }
